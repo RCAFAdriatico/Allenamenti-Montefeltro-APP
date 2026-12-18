@@ -39,6 +39,13 @@ header .t{display:flex;flex-direction:column}
 .eyebrow{font-family:var(--display);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:13px;color:var(--red)}
 h1{font-family:var(--display);font-weight:700;font-size:28px;line-height:1;margin:0;text-wrap:balance}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+/* Natale: si spegne da solo dopo l'Epifania */
+.xmas-snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
+.xmas-snow i{position:absolute;top:-24px;color:#8fbbe3;text-shadow:0 0 2px #fff;font-style:normal;animation:xfall linear infinite;opacity:.9}
+@keyframes xfall{to{transform:translate3d(var(--dx,20px),105vh,0) rotate(200deg)}}
+@media (prefers-reduced-motion:reduce){.xmas-snow{display:none}}
+.xmas-banner{margin-top:8px;text-align:center;font-family:var(--display);font-weight:700;font-size:19px;padding:8px 10px;border-radius:12px;background:repeating-linear-gradient(135deg,#c8102e 0 14px,#e23 14px 28px);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+.xmas-banner small{display:block;font-weight:500;font-size:14px;opacity:.95}
 .progtag{display:block;font-family:var(--display);font-weight:700;font-size:22px;line-height:1.15;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--bg);text-align:center}
 .progtag small{display:block;font-size:15px;font-weight:500;opacity:.8}
 .progtag.arch{background:var(--red-soft);color:var(--ink);border:2px solid var(--red)}
@@ -460,7 +467,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
     <div id="persLav"></div>
     <div class="row"><button type="button" class="btn sec" id="persClose">Chiudi</button></div>
   </div></dialog>
-  <div id="coachLink" style="text-align:center"></div><p class="note" id="appVer" style="text-align:center;font-size:12px">Versione dell'app: 18/12/2026 12:19</p>
+  <div id="coachLink" style="text-align:center"></div><p class="note" id="appVer" style="text-align:center;font-size:12px">Versione dell'app: 18/12/2026 12:25</p>
   <details class="coach" id="reg" hidden>
     <summary>Registro presenze</summary>
     <div class="field"><label for="regDate">Giorno</label><input type="date" id="regDate" style="font:inherit;border:1.5px solid var(--line);border-radius:8px;padding:6px;background:var(--bg);color:var(--ink)"></div>
@@ -649,9 +656,20 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
     const out=[]; if(v.lavoro) out.push([v.lavoro+'" lavoro',0]); if(v.pausa) out.push([v.pausa+'" pausa',1]);
     if(v.round) out.push([v.round+" round",0]); if(v.giri) out.push([v.giri+(v.giri==1?" giro":" giri"),0]); return out; }
 
+
+  // 🎄 vezzo natalizio: neve leggera e auguri fino al 6 gennaio
+  const xmasOn=()=>{ const t=todayKey(); return t>="2026-12-08" && t<="2027-01-06"; };
+  function xmas(){ if(!xmasOn()||document.querySelector(".xmas-snow")) return;
+    const box=document.createElement("div"); box.className="xmas-snow"; box.setAttribute("aria-hidden","true");
+    for(let i=0;i<22;i++){ const f=document.createElement("i"); f.textContent=["❄","❅","❆","•"][i%4];
+      f.style.left=(Math.random()*100)+"%"; f.style.fontSize=(10+Math.random()*14)+"px"; f.style.setProperty("--dx",(Math.random()*80-40)+"px");
+      f.style.animationDuration=(9+Math.random()*10)+"s"; f.style.animationDelay=(-Math.random()*18)+"s"; box.appendChild(f); }
+    document.body.appendChild(box); }
   function renderProgs(){ const P=$("progs"); if(!P) return;
     P.innerHTML=prog===2?`<div class="progtag">Nuovo programma<small>dal 18 dicembre 2026 · 2 gruppi</small></div><button type="button" class="proglink" data-p="1">Vedi il vecchio programma (1° microciclo)</button>`
       :`<div class="progtag arch">📦 Archivio · 1° microciclo<small>le sedute fatte fino al 17 dicembre</small></div><button type="button" class="proglink" data-p="2">← Torna al nuovo programma</button>`;
+    if(xmasOn()) P.insertAdjacentHTML("beforeend",`<div class="xmas-banner">🎄 Buone Feste, Montefeltro! 🎅<small>Anche a Natale si rema: 26 colpi e un panettone 🚣‍♂️</small></div>`);
+    xmas();
     if(coach){ $("coach").hidden=isArch(); } }
   function renderPickers(){
     renderProgs(); const R=meRec(); $("days").innerHTML=Object.entries(DAYS).map(([k,d])=>`<button type="button" data-d="${k}" class="${offFor(R,k)?"off":""}" aria-pressed="${k===day}" ${offFor(R,k)?'title="Questa seduta non è nel tuo programma"':""}>${d.corto}</button>`).join("");
