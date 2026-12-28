@@ -467,12 +467,13 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
     <div id="persLav"></div>
     <div class="row"><button type="button" class="btn sec" id="persClose">Chiudi</button></div>
   </div></dialog>
-  <div id="coachLink" style="text-align:center"></div><p class="note" id="appVer" style="text-align:center;font-size:12px">Versione dell'app: 20/12/2026 14:57</p>
+  <div id="coachLink" style="text-align:center"></div><p class="note" id="appVer" style="text-align:center;font-size:12px">Versione dell'app: 28/12/2026 15:42</p>
   <details class="coach" id="reg" hidden>
     <summary>Registro presenze</summary>
     <div class="field"><label for="regDate">Giorno</label><input type="date" id="regDate" style="font:inherit;border:1.5px solid var(--line);border-radius:8px;padding:6px;background:var(--bg);color:var(--ink)"></div>
     <div id="regDay" style="margin-top:8px"></div>
-    <p class="label" style="margin-top:14px">Presenze dall'inizio della preparazione</p>
+    <p class="label" style="margin-top:14px">Presenze della stagione</p>
+    <div class="seg" id="regPer" role="group" aria-label="Stagione" style="grid-template-columns:1fr 1fr;margin-bottom:8px"></div>
     <div class="field"><label for="regStart">Si conta dal</label><input type="date" id="regStart" class="pl"></div>
     <div id="regMonth" style="margin-top:8px"></div>
   </details>
@@ -944,6 +945,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
     if(t){ const h=new Date(t.ora); b.innerHTML=`<p class="ok"></p>`; b.querySelector("p").textContent="Presenza segnata alle "+pad(h.getHours())+":"+pad(h.getMinutes()); lateBox(b); return; }
     if(!me||!meRec()){ b.innerHTML=`<p class="note">Inserisci prima il tuo username qui sopra.</p>`; return; }
     if(!tk){ b.innerHTML=`<p class="note">Oggi è domenica: niente seduta.</p>`; return; }
+    if(inPausa(today())){ b.innerHTML=`<p class="note">🎄 Pausa delle feste: le presenze del 2026 si sono chiuse il 23 dicembre. Si ricomincia a segnarle lunedì 11 gennaio, e il conteggio del 2027 parte da zero.</p>`; return; }
     if(offFor(meRec(),tk)){ b.innerHTML=`<p class="note">Oggi per te è riposo: fai 4 sedute (lun, mer, ven, sab).</p>`; return; }
     const needG=!DAYS[tk].pesi;
     b.innerHTML=`<div class="row"><button class="btn" id="presBtn">Sono presente</button></div>`; lateBox(b);
@@ -953,13 +955,19 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
   }
   let lateOk="";
   function lateBox(b){ const r=meRec(); if(!r) return; if(lateOk){ b.insertAdjacentHTML("beforeend",`<p class="ok" style="margin-top:8px">${lateOk}</p>`); } const opts=[]; const d=new Date(); 
-    for(let i=1;i<=7;i++){ d.setDate(d.getDate()-1); const k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[d.getDay()], dk=dkey(d); if(!k||offFor(r,k,dk)||myPres[dk]||dk<regStart) continue; opts.push([dk,["","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"][d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)]); }
+    for(let i=1;i<=7;i++){ d.setDate(d.getDate()-1); const k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[d.getDay()], dk=dkey(d); if(!k||offFor(r,k,dk)||myPres[dk]||inPausa(dk)||dk<(today()>=PERIODI[1].dal?PERIODI[1].dal:PERIODI[0].dal)) continue; opts.push([dk,["","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"][d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)]); }
     if(!opts.length) return; const w=document.createElement("details"); w.className="late"; w.innerHTML=`<summary>Hai dimenticato la presenza di un giorno?</summary><div class="row" style="margin-top:6px"><select class="pl" id="lateSel">${opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("")}</select><button class="btn sec" id="lateBtn">Aggiungi</button></div><p class="note" id="lateMsg">Puoi aggiungerla fino a 7 giorni dopo. L'allenatore vede che è stata aggiunta dopo.</p>`;
     b.appendChild(w); w.querySelector("#lateBtn").onclick=async()=>{ const dk=w.querySelector("#lateSel").value, ref=db.doc("presenze/"+uid), rec={gruppo:0,ora:Date.now(),dopo:true};
       try{ const sn=await ref.get(); if(sn.exists) await ref.update({atleta:me,giorni:{[dk]:rec}}); else await ref.set({atleta:me,giorni:{[dk]:rec}}); lateOk="Presenza di "+w.querySelector("#lateSel").selectedOptions[0].textContent+" aggiunta."; renderPres(); }
       catch(e){ w.querySelector("#lateMsg").textContent="Non salvata: controlla la connessione."; } }; }
-  let regStart="2026-10-19";
-  function sessionsSince(r,from,to){ let c=0; const d=new Date(from+"T12:00:00"), end=to||today(); while(dkey(d)<=end){ const k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[d.getDay()]; if(k && !offFor(r,k,dkey(d))) c++; d.setDate(d.getDate()+1); } return c; }
+  // stagioni delle presenze: il 2026 si chiude il 23/12, pausa per le feste, il 2027 riparte da zero l'11/01
+  const PERIODI=[{id:"2026",nome:"2026 · fino al 23/12",dal:"2026-10-19",al:"2026-12-23",key:"inizio"},{id:"2027",nome:"2027 · dall'11/01",dal:"2027-01-11",al:null,key:"inizio2027"}];
+  const PAUSA_DAL="2026-12-24", PAUSA_AL="2027-01-10";
+  const inPausa=dk=>dk>=PAUSA_DAL&&dk<=PAUSA_AL;
+  let regPer=(dk2(new Date())>=PERIODI[1].dal)?"2027":"2026", regCfg={};
+  const perOf=()=>PERIODI.find(x=>x.id===regPer)||PERIODI[0];
+  let regStart=PERIODI[0].dal;
+  function sessionsSince(r,from,to){ let c=0; const d=new Date(from+"T12:00:00"), end=to||today(); while(dkey(d)<=end){ const k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[d.getDay()]; if(k && !offFor(r,k,dkey(d)) && !inPausa(dkey(d))) c++; d.setDate(d.getDate()+1); } return c; }
   function sessionsInMonth(r){ const n=new Date(); let c=0; for(let d=1; d<=n.getDate(); d++){ const dt=new Date(n.getFullYear(),n.getMonth(),d), x=dt.getDay(); const k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[x]; if(k && !offFor(r,k,dkey(dt))) c++; } return c; }
   const recOf=p=>roster.find(r=>r.username===p.atleta)||null;
   async function renderReg(){
@@ -977,7 +985,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
         xd.appendChild(xb); tr.appendChild(xd); t.tBodies[0].appendChild(tr); });
       D.appendChild(t); const tot=document.createElement("p"); tot.className="note"; tot.textContent=pres.length+" presenti"; D.appendChild(tot); }
     { const presU=new Set(pres.map(p=>(recOf(p)||{}).username||p.id)); const k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[new Date(dk+"T12:00:00").getDay()];
-      const cand=roster.filter(r=>!presU.has(r.username)&&k&&!offFor(r,k,dk)).sort((a,b)=>(a.nome||"").localeCompare(b.nome||""));
+      const cand=roster.filter(r=>!presU.has(r.username)&&k&&!offFor(r,k,dk)&&!inPausa(dk)).sort((a,b)=>(a.nome||"").localeCompare(b.nome||""));
       if(cand.length&&dk<=today()){ const w=document.createElement("div"); w.className="regadd";
         w.innerHTML=`<p class="note" style="margin:8px 0 4px">Assenti in questo giorno: spunta e scegli.</p><div class="regchk">${cand.map(r=>`<label><input type="checkbox" value="${r.username}"> ${(r.nome||r.username).replace(/</g,"&lt;")}</label>`).join("")}</div>
           <div class="row" style="margin-top:6px"><button class="btn sec" id="regAddBtn">＋ Presenti</button><button class="btn sec" id="regGaraBtn">🏁 In gara</button></div>`; D.appendChild(w);
@@ -985,30 +993,32 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
           for(const u of us){ const ref=db.doc("presenze/"+u), rec=gara?{gruppo:0,ora:Date.now(),gara:true}:{gruppo:0,ora:Date.now(),dopo:true};
             try{ const sn=await ref.get(); if(sn.exists) await ref.update({atleta:u,giorni:{[dk]:rec}}); else await ref.set({atleta:u,giorni:{[dk]:rec}}); }catch(e){} } };
         $("regAddBtn").onclick=()=>mark(false); $("regGaraBtn").onclick=()=>mark(true); } }
-    const T=today(), st=regStart; $("regStart").value=st;
+    const P=perOf(); regStart=regCfg[P.key]||P.dal; const T=(P.al&&P.al<today())?P.al:today(), st=regStart; $("regStart").value=st;
+    $("regPer").innerHTML=PERIODI.map(x=>`<button type="button" data-p="${x.id}" aria-pressed="${x.id===regPer}">${x.nome}</button>`).join("");
     const people=new Map();
     roster.forEach(r=>people.set("u:"+r.username,{nome:r.nome,rec:r,days:new Set(),info:{}}));
     allPres.forEach(p=>{ const r=recOf(p); const key=r?"u:"+r.username:"id:"+p.id; if(!people.has(key)) people.set(key,{nome:name(p.id),rec:r,days:new Set(),info:{}});
       Object.keys(p.giorni).forEach(k=>{ if(k>=st && k<=T){ people.get(key).days.add(k); people.get(key).info[k]=p.giorni[k]; if(p.giorni[k]&&p.giorni[k].gara) (people.get(key).gare=people.get(key).gare||new Set()).add(k); } }); });
     const rows=[...people.values()].map(x=>{ const S=sessionsSince(x.rec,st,T); const c=x.days.size; return {nome:x.nome,rec:x.rec,info:x.info,c,S,g:x.gare?x.gare.size:0,p:S?Math.min(100,Math.round(c/S*100)):0}; }).filter(x=>x.rec||x.c>0).sort((a,b)=>b.p-a.p||a.nome.localeCompare(b.nome));
     const M=$("regMonth"); M.innerHTML="";
-    if(st>T){ M.innerHTML=`<p class="note">La data di inizio è nel futuro.</p>`; return; }
+    if(st>T){ M.innerHTML=`<p class="note">${P.id==="2027"?"Le presenze del 2027 si contano da lunedì 11 gennaio: per ora non c'è ancora niente.":"La data di inizio è nel futuro."}</p>`; return; }
     if(!rows.length){ M.innerHTML=`<p class="note">Ancora nessun atleta né presenza.</p>`; return; }
     const t=document.createElement("table"); t.className="tbl"; t.innerHTML=`<thead><tr><th>Atleta</th><th class="n">Presenze</th><th class="n">%</th></tr></thead><tbody></tbody>`;
     rows.forEach(r=>{ const tr=document.createElement("tr"); const a=document.createElement("td"); a.textContent=r.nome; const b=document.createElement("td"); b.className="n"; b.textContent=r.c+" / "+r.S+(r.g?" (🏁"+r.g+")":""); const c=document.createElement("td"); c.className="n"; c.textContent=r.S?r.p+"%":"—"; tr.append(a,b,c); tr.className="regp"; a.insertAdjacentHTML("beforeend",' <small style="color:var(--muted)">▾</small>'); t.tBodies[0].appendChild(tr);
       tr.onclick=()=>{ const nx=tr.nextElementSibling; if(nx&&nx.classList.contains("regdet")){ nx.remove(); return; } const dr=document.createElement("tr"); dr.className="regdet"; const td=document.createElement("td"); td.colSpan=3; td.appendChild(onePres(r,st,T)); dr.appendChild(td); tr.after(dr); }; });
     M.appendChild(t); const nt=document.createElement("p"); nt.className="note";
-    const [y,m,d]=st.split("-"); nt.textContent="Conteggio progressivo dal "+d+"/"+m+"/"+y+" a oggi. Sedute previste secondo il numero assegnato a ciascuno (6 o 4 a settimana), tenendo conto della data dei cambi. Le gare (🏁) contano come presenze. Tocca un nome per vedere giorno per giorno le sue presenze."; M.appendChild(nt);
+    const [y,m,d]=st.split("-"), [y2,m2,d2]=T.split("-"); nt.textContent="Conteggio progressivo dal "+d+"/"+m+"/"+y+" al "+d2+"/"+m2+"/"+y2+(P.al?" (stagione 2026 chiusa; dal 24/12 al 10/01 pausa delle feste)":"")+". Sedute previste secondo il numero assegnato a ciascuno (6 o 4 a settimana), tenendo conto della data dei cambi. Le gare (🏁) contano come presenze. Tocca un nome per vedere giorno per giorno le sue presenze."; M.appendChild(nt);
   }
   function onePres(r,st,T){ const box=document.createElement("div"); box.className="onep"; const GN=["Dom","Lun","Mar","Mer","Gio","Ven","Sab"]; const out=[];
     const d=new Date(T+"T12:00:00"), s0=new Date(st+"T12:00:00");
-    while(d>=s0){ const dk=dkey(d), k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[d.getDay()], it=r.info[dk]; const exp=k&&!offFor(r.rec,k,dk);
+    while(d>=s0){ const dk=dkey(d), k={1:"lun",2:"mar",3:"mer",4:"gio",5:"ven",6:"sab"}[d.getDay()], it=r.info[dk]; const exp=k&&!offFor(r.rec,k,dk)&&!inPausa(dk);
       if(it||exp){ let txt, cls; if(it){ const h=new Date(it.ora); txt=it.gara?"🏁 in gara":it.dopo?"✓ aggiunta dopo":"✓ "+pad(h.getHours())+":"+pad(h.getMinutes()); cls=it.gara?"g":"ok"; } else if(dk===today()){ txt="oggi: non ancora"; cls=""; } else { txt="✗ assente"; cls="no"; }
         out.push(`<div class="${cls}"><span>${GN[d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</span><b>${txt}</b></div>`); }
       d.setDate(d.getDate()-1); }
     box.innerHTML=out.join("")||'<p class="note">Nessuna seduta nel periodo.</p>'; return box; }
   $("regDate").addEventListener("change",renderReg);
-  $("regStart").addEventListener("change",async()=>{ const v=$("regStart").value; if(!v) return; regStart=v; renderReg(); try{ await db.doc("config/registro").set({inizio:v}); }catch(e){} });
+  $("regStart").addEventListener("change",async()=>{ const v=$("regStart").value; if(!v) return; const P=perOf(); regCfg=Object.assign({},regCfg,{[P.key]:v}); renderReg(); try{ await db.doc("config/registro").set(regCfg); }catch(e){} });
+  $("regPer").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; regPer=b.dataset.p; renderReg(); });
   function renderWho(){
     let W=$("whoBody"), r=meRec(); reLog=!!(r && idChk && db && !uid && !coach); if(reLog) r=null;
     if(r){ W.innerHTML=`<p class="ok"></p><p class="note"></p><div class="row"><button class="btn sec" id="whoChg">Cambia</button></div>`;
@@ -1423,7 +1433,7 @@ Viola; 2013; 4:17.3; 29; 2026-10-16`;
     if(db){ db.collection("allenamenti").onSnapshot(qs=>{ alt=qs.docs.map(x=>({id:x.id,...(x.data()||{})})); renderAlt(); if(coach){ renderEditor(false); setTimeout(seedLib,1500); setTimeout(seedP2,2500); } },()=>{}); }
     if(db){ db.collection("libreria").onSnapshot(qs=>{ custom=qs.docs.map(x=>({id:x.id,...(x.data()||{})})).filter(e=>e.nome); renderLib(); renderList(); renderNx(); if(coach) renderEditor(false); },()=>{}); }
     if(db){ db.doc("config/formati").onSnapshot(sn=>{ fmtAct=(sn.exists&&sn.data())||{}; renderPickers(); renderList(); if(coach&&!edDirty) renderEditor(); },()=>{}); }
-    if(db){ db.doc("config/registro").onSnapshot(sn=>{ const v=sn.exists&&sn.data().inizio; if(v){ regStart=v; renderReg(); } },()=>{}); }
+    if(db){ db.doc("config/registro").onSnapshot(sn=>{ if(sn.exists){ regCfg=Object.assign({},sn.data()); renderReg(); } },()=>{}); }
     if(db){ db.doc("atleti/elenco").onSnapshot(sn=>{ roster=(sn.exists&&sn.data().lista)||[]; if(coach&&!rosDirty){ loadRosEd(); renderRos(); } renderAll(); },()=>{}); }
     { const C=$("coachLink"); C.innerHTML=""; const b=document.createElement("button"); b.className="linkbtn"; b.type="button";
       if(coach){ b.textContent="Esci dall'area allenatore"; b.onclick=()=>{ window.MF.coachLogout(); location.reload(); }; C.appendChild(b); }
