@@ -46,6 +46,9 @@ h1{font-family:var(--display);font-weight:700;font-size:28px;line-height:1;margi
 @media (prefers-reduced-motion:reduce){.xmas-snow{display:none}}
 .xmas-banner{margin-top:8px;text-align:center;font-family:var(--display);font-weight:700;font-size:19px;padding:8px 10px;border-radius:12px;background:repeating-linear-gradient(135deg,#c8102e 0 14px,#e23 14px 28px);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
 .xmas-banner small{display:block;font-weight:500;font-size:14px;opacity:.95}
+.carrow{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.carrow b{font-size:17px}.carrow input,.carrow select{font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--ink);width:100%}
+.carrow .st{grid-column:1/-1;font-size:13px;color:var(--muted)}.carrow .st .co{color:var(--red);font-weight:600}
 .progtag{display:block;font-family:var(--display);font-weight:700;font-size:22px;line-height:1.15;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--bg);text-align:center}
 .progtag small{display:block;font-size:15px;font-weight:500;opacity:.8}
 .progtag.arch{background:var(--red-soft);color:var(--ink);border:2px solid var(--red)}
@@ -360,6 +363,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
   <nav class="guide"><a href="schede/Programma_Montefeltro_U19_2026-27.pdf" target="_blank" rel="noopener">📄 Programma di allenamento</a><a href="tutorial.html">❓ Come si usa l'app</a><a href="manuale-allenatore.html" class="man" id="manLink" hidden>📘 Manuale dell'allenatore</a></nav>
   <section class="card" id="pres" hidden><div class="label">Presenza di oggi</div><div id="presBody"></div></section>
   <section class="card mine" id="mioProg" hidden><div class="label">Il tuo programma personale</div><div id="mioProgBody"></div></section>
+  <details class="libwrap" id="mieiCarichi" hidden><summary>🏋️ I miei carichi</summary><div id="carBody"></div><div class="row"><button type="button" class="btn sec dclose">Chiudi ▲</button></div></details>
   <details class="libwrap" id="mieiTest" hidden><summary>I miei test</summary><div id="testBody"></div><div class="row"><button type="button" class="btn sec dclose">Chiudi i test ▲</button></div></details>
   <details class="libwrap" id="mieiLavori" hidden><summary>📷 Le foto dei miei lavori</summary><div id="lavBody"></div><div class="row"><button type="button" class="btn sec dclose">Chiudi ▲</button></div></details>
   <figure class="card" id="pianta" style="margin:0"><div class="label">Pianta della palestra</div><div id="piantaSvg"></div><figcaption class="note" id="piantaCap"></figcaption></figure>
@@ -463,11 +467,13 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
     <div class="row"><button type="button" class="btn sm" id="persAdd">＋ Nuovo allenamento personale</button></div>
     <div class="label" style="margin-top:10px">Test</div>
     <div id="persTest"></div>
+    <p class="label" style="margin-top:14px">🏋️ Carichi</p>
+    <div id="persCar"></div>
     <p class="label" style="margin-top:14px">📷 Lavori al remo</p>
     <div id="persLav"></div>
     <div class="row"><button type="button" class="btn sec" id="persClose">Chiudi</button></div>
   </div></dialog>
-  <div id="coachLink" style="text-align:center"></div><p class="note" id="appVer" style="text-align:center;font-size:12px">Versione dell'app: 28/12/2026 15:42</p>
+  <div id="coachLink" style="text-align:center"></div><p class="note" id="appVer" style="text-align:center;font-size:12px">Versione dell'app: 29/12/2026 17:42</p>
   <details class="coach" id="reg" hidden>
     <summary>Registro presenze</summary>
     <div class="field"><label for="regDate">Giorno</label><input type="date" id="regDate" style="font:inherit;border:1.5px solid var(--line);border-radius:8px;padding:6px;background:var(--bg);color:var(--ink)"></div>
@@ -1241,7 +1247,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
       c.innerHTML=`<a href="${bigUrl(r.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${r.url}" alt=""></a><figcaption>${dLav(r.data)}</figcaption>`; grid.appendChild(c); }); d.appendChild(grid); return d; }
   function renderMine(){
     renderLav();
-    const P=$("mioProg"), T=$("mieiTest");
+    renderCar(); const P=$("mioProg"), T=$("mieiTest");
     P.hidden=!(uid && myPers.length); T.hidden=!uid;
     if(uid && myPers.length){ const B=$("mioProgBody"); B.innerHTML="";
       myPers.slice().sort((a,b)=>(b.creato||0)-(a.creato||0)).forEach(a=>{ const c=document.createElement("article"); c.className="altcard"+(PEND(a.cat)?" remo":"");
@@ -1252,9 +1258,9 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyA4VaS3jE8Rqo155aA_-ym
         const ex=(a.esercizi||[]).filter(Boolean); if(ex.length){ const ol=document.createElement("ol"); ol.className="exs"; ex.forEach(x=>ol.appendChild(exLi(x))); c.appendChild(ol); }
         B.appendChild(c); }); }
     if(uid){ const B=$("testBody"); B.innerHTML="";
-      B.appendChild(testList(myTests, async id=>{ await db.doc("test/"+uid).set({risultati:myTests.filter(r=>r.id!==id)}); }));
+      B.appendChild(testList(myTests, async id=>{ await db.doc("test/"+uid).set(Object.assign({},myTestDoc,{risultati:myTests.filter(r=>r.id!==id)})); }));
       const p=document.createElement("p"); p.className="label"; p.style.marginTop="12px"; p.textContent="Aggiungi un test"; B.appendChild(p);
-      B.appendChild(testForm(async r=>{ await db.doc("test/"+uid).set({risultati:myTests.concat([r])}); })); }
+      B.appendChild(testForm(async r=>{ await db.doc("test/"+uid).set(Object.assign({},myTestDoc,{risultati:myTests.concat([r])})); })); }
   }
   const FNOM=["luca","andrea","nicola","mattia","elia","tobia","enea","gianluca","kuba","giosuea","battista"];
   function sexOf(r){ if(!r) return ""; if(r.sesso) return r.sesso; const f=nrm(r.nome||"").split(" ")[0]; return (f.endsWith("a")&&!FNOM.includes(f))?"F":"M"; }
@@ -1294,7 +1300,7 @@ Viola; 2013; 4:17.3; 29; 2026-10-16`;
     try{ for(const u of Object.keys(by)){ const cur=(allTests[u]||[]).slice(); let k=0;
         by[u].forEach(r=>{ const sec=Math.round(r.sec*10)/10; if(cur.some(x=>x.tipo===r.tipo&&x.data===r.data&&Math.abs(x.sec-sec)<0.05)){ dup++; return; }
           cur.push({id:"t"+Date.now().toString(36)+(k++),tipo:r.tipo,data:r.data,sec,note:r.colpi?r.colpi+" colpi/min":"",creato:Date.now()}); n++; });
-        await db.doc("test/"+u).set({risultati:cur}); }
+        await db.doc("test/"+u).set(Object.assign({},allTestDoc[u]||{},{risultati:cur})); }
       $("impMsg").textContent="Importati "+n+" test"+(dup?" ("+dup+" erano già presenti e li ho saltati)":"")+". Li vedi nella tabella qui sopra e nella scheda «Test» del foglio."; }
     catch(e){ $("impMsg").textContent="Errore durante l'importazione: riprova."; $("impGo").disabled=false; } }
   $("impTipo").innerHTML=TESTS.map(t=>`<option value="${t[0]}"${t[0]==="r1000"?" selected":""}>${t[1]}</option>`).join("");
@@ -1373,6 +1379,33 @@ Viola; 2013; 4:17.3; 29; 2026-10-16`;
       TESTS.forEach(([k])=>{ const b=bestOf(allTests[u],k); const td=document.createElement("td"); td.className="n"; td.textContent=b?fmtT(b.sec):"—"; if(b){ const sm=document.createElement("small"); sm.style.display="block"; sm.style.color="var(--muted)"; sm.textContent=dIt(b.data); td.appendChild(sm); } tr.appendChild(td); });
       t.tBodies[0].appendChild(tr); });
     T.appendChild(t); }
+  // ---------- Carichi dei pesi (nel documento test/<atleta>, campo "carichi") ----------
+  let myTestDoc={}, allTestDoc={};
+  const CARICHI=[["squat","Squat",["Back squat","Front squat"]],["stacchi","Stacchi"],["sottopanca","Sottopanca"],["panca","Panca piana (pettorali)"],["girate","Girate al petto"],["military","Military press"]];
+  const fkg=x=>String(x).replace(".",",");
+  const fmtD=k=>{ const [y,m,d]=String(k||"").split("-"); return d?d+"/"+m:""; };
+  function carForm(car,save,daCoach){ const box=document.createElement("div"); car=car||{};
+    CARICHI.forEach(([k,n,vars])=>{ const h=(car[k]&&car[k].storico)||[], last=h[h.length-1]||null; const row=document.createElement("div"); row.className="carrow"; row.dataset.k=k;
+      const l=document.createElement("div"); const b=document.createElement("b"); b.textContent=n; l.appendChild(b);
+      if(vars){ const sel=document.createElement("select"); sel.className="cv"; sel.setAttribute("aria-label","Tipo di squat"); sel.innerHTML=vars.map(v=>`<option>${v}</option>`).join(""); if(last&&last.var) sel.value=last.var; sel.style.marginTop="4px"; l.appendChild(sel); }
+      const inp=document.createElement("input"); inp.type="text"; inp.inputMode="decimal"; inp.autocomplete="off"; inp.placeholder="kg"; inp.className="ck"; inp.setAttribute("aria-label",n+" kg"); if(last) inp.value=fkg(last.kg);
+      const st=document.createElement("div"); st.className="st";
+      if(last){ const prev=h.slice(0,-1).reverse().find(x=>x.kg!==last.kg); st.innerHTML=""; const t=document.createElement("span"); t.textContent=fkg(last.kg)+" kg"+(last.var?" ("+last.var+")":"")+" dal "+fmtD(last.data)+(prev?" · prima "+fkg(prev.kg)+" kg ("+fmtD(prev.data)+")":""); st.appendChild(t);
+        if(last.da==="allenatore"){ const c=document.createElement("span"); c.className="co"; c.textContent=" · corretto dall'allenatore"; st.appendChild(c); } }
+      else st.textContent="Ancora nessun peso.";
+      row.append(l,inp,st); box.appendChild(row); });
+    const r=document.createElement("div"); r.className="row"; r.style.marginTop="10px"; const bt=document.createElement("button"); bt.type="button"; bt.className="btn"; bt.textContent="Salva i carichi"; const msg=document.createElement("p"); msg.className="note";
+    bt.onclick=async()=>{ const nc=JSON.parse(JSON.stringify(car)); let n=0;
+      box.querySelectorAll(".carrow").forEach(row=>{ const k=row.dataset.k, v=row.querySelector(".ck").value.trim().replace(",","."), sel=row.querySelector(".cv"); if(v==="") return; const kg=Math.round(parseFloat(v)*2)/2; if(!(kg>=0&&kg<1000)) return;
+        const h=(nc[k]&&nc[k].storico)||[], last=h[h.length-1], vr=sel?sel.value:"";
+        if(last&&last.kg===kg&&(last.var||"")===vr) return; h.push({kg,var:vr,data:today(),da:daCoach?"allenatore":"atleta",ora:Date.now()}); nc[k]={storico:h.slice(-30)}; n++; });
+      if(!n){ msg.textContent="Nessun peso cambiato."; return; } bt.disabled=true; msg.textContent="Salvo…";
+      try{ await save(nc); msg.textContent="Carichi salvati ("+n+")."; }catch(e){ msg.textContent="Non salvati: controlla la connessione."; } bt.disabled=false; };
+    r.appendChild(bt); box.appendChild(r); box.appendChild(msg);
+    const nt=document.createElement("p"); nt.className="note"; nt.textContent=daCoach?"Le tue correzioni il ragazzo le vede con la scritta «corretto dall'allenatore».":"Scrivi il peso con cui fai l'esercizio e premi Salva. Quando sali di peso, cambialo: resta lo storico con le date. L'allenatore lo vede e può correggerlo."; box.appendChild(nt);
+    return box; }
+  function renderCar(){ const S=$("mieiCarichi"); if(!S) return; S.hidden=!uid; if(!uid) return; const B=$("carBody"); if(B.contains(document.activeElement)) return; B.innerHTML="";
+    B.appendChild(carForm(myTestDoc.carichi, async nc=>{ await db.doc("test/"+uid).set(Object.assign({},myTestDoc,{risultati:myTests,carichi:nc})); myTestDoc=Object.assign({},myTestDoc,{carichi:nc}); setTimeout(()=>{ document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); renderCar(); },1200); }, false)); }
   let persU=null;
   function openPers(u){ persU=u; $("persT").textContent=nameOf(u); renderPers(); const d=$("persD"); if(!d.open){ if(d.showModal) d.showModal(); else d.setAttribute("open",""); } }
   function renderPers(){ if(!persU) return; const u=persU, L=$("persList"); L.innerHTML="";
@@ -1383,8 +1416,9 @@ Viola; 2013; 4:17.3; 29; 2026-10-16`;
       const n=(a.esercizi||[]).length; if(n){ const s=document.createElement("div"); s.className="note"; s.textContent=n+(n===1?" esercizio":" esercizi"); c.appendChild(s); }
       const r=document.createElement("div"); r.className="row"; const e=document.createElement("button"); e.type="button"; e.className="btn sec sm"; e.textContent="Modifica"; e.onclick=()=>openAlt(a,u); r.appendChild(e); c.appendChild(r); L.appendChild(c); });
     const T=$("persTest"); T.innerHTML="";
-    T.appendChild(testList(allTests[u]||[], async id=>{ await db.doc("test/"+u).set({risultati:(allTests[u]||[]).filter(r=>r.id!==id)}); }));
-    T.appendChild(testForm(async r=>{ await db.doc("test/"+u).set({risultati:(allTests[u]||[]).concat([r])}); }));
+    T.appendChild(testList(allTests[u]||[], async id=>{ await db.doc("test/"+u).set(Object.assign({},allTestDoc[u]||{},{risultati:(allTests[u]||[]).filter(r=>r.id!==id)})); }));
+    T.appendChild(testForm(async r=>{ await db.doc("test/"+u).set(Object.assign({},allTestDoc[u]||{},{risultati:(allTests[u]||[]).concat([r])})); }));
+    const PC=$("persCar"); if(PC&&!PC.contains(document.activeElement)){ PC.innerHTML=""; PC.appendChild(carForm((allTestDoc[u]||{}).carichi, async nc=>{ await db.doc("test/"+u).set(Object.assign({},allTestDoc[u]||{},{risultati:allTests[u]||[],carichi:nc})); allTestDoc[u]=Object.assign({},allTestDoc[u]||{},{carichi:nc}); setTimeout(()=>{ document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); renderPers(); },1200); }, true)); }
     const LV=$("persLav"); if(LV){ LV.innerHTML=""; LV.appendChild(lavFeed(allLav[u]||[], async id=>{ await db.doc("lavori/"+u).set({lista:(allLav[u]||[]).filter(r=>r.id!==id)}); })); }
   }
   $("altCatSel").onchange=()=>{ if(!altDraft) return; altDraft.cat=$("altCatSel").value; $("altExWrap").hidden=!altHasEx(altDraft.cat); };
@@ -1441,11 +1475,11 @@ Viola; 2013; 4:17.3; 29; 2026-10-16`;
         $("cok").onclick=async()=>{ const ok=await window.MF.coachLogin($("cpw").value); if(ok) location.reload(); else $("cmsg").textContent= ok===null?"Connessione assente.":"Password sbagliata."; }; }; } }
     subscribe();
     uid = user ? await user.id() : null; idChk=true; renderWho();
-    if(db && uid){ db.doc("personali/"+uid).onSnapshot(sn=>{ myPers=(sn.exists&&sn.data().lista)||[]; renderMine(); },()=>{}); db.doc("test/"+uid).onSnapshot(sn=>{ myTests=(sn.exists&&sn.data().risultati)||[]; renderMine(); },()=>{}); db.doc("lavori/"+uid).onSnapshot(sn=>{ myLav=(sn.exists&&sn.data().lista)||[]; renderLav(); renderList(); },()=>{}); }
+    if(db && uid){ db.doc("personali/"+uid).onSnapshot(sn=>{ myPers=(sn.exists&&sn.data().lista)||[]; renderMine(); },()=>{}); db.doc("test/"+uid).onSnapshot(sn=>{ myTestDoc=(sn.exists&&sn.data())||{}; myTests=myTestDoc.risultati||[]; renderMine(); },()=>{}); db.doc("lavori/"+uid).onSnapshot(sn=>{ myLav=(sn.exists&&sn.data().lista)||[]; renderLav(); renderList(); },()=>{}); }
     renderMine();
     if(db && coach){ $("testCoach").hidden=false;
       db.collection("personali").onSnapshot(qs=>{ allPers={}; qs.docs.forEach(x=>allPers[x.id]=(x.data()||{}).lista||[]); renderPers(); },()=>{});
-      db.collection("test").onSnapshot(qs=>{ allTests={}; qs.docs.forEach(x=>allTests[x.id]=(x.data()||{}).risultati||[]); renderTestCoach(); renderPers(); },()=>{});
+      db.collection("test").onSnapshot(qs=>{ allTests={}; allTestDoc={}; qs.docs.forEach(x=>{ allTestDoc[x.id]=x.data()||{}; allTests[x.id]=allTestDoc[x.id].risultati||[]; }); renderTestCoach(); renderPers(); },()=>{});
       db.collection("lavori").onSnapshot(qs=>{ allLav={}; qs.docs.forEach(x=>allLav[x.id]=(x.data()||{}).lista||[]); renderPers(); },()=>{}); }
     if(db && uid){ db.doc("presenze/"+uid).onSnapshot(sn=>{ const d=sn.exists?sn.data():null; myPres=(d&&d.giorni)||{}; renderPres(); },()=>{}); }
     renderPres();
